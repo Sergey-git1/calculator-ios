@@ -35,3 +35,6 @@ html{background:#d4d3ce}
 .couponTotal{font-size:15px;margin:12px 0 6px}
 .couponNote{font-size:12px;line-height:1.35;color:#777;margin:4px 0}
 @media(orientation:landscape){#keys .key[data-key="coupon"]{font-size:clamp(16px,5vh,30px)}}
+
+/* v0.2.6: keypad interaction */
+#keys{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

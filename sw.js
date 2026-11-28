@@ -1,4 +1,4 @@
-const CACHE='calculator-v1-20261128g';
+const CACHE='calculator-v1-20261128h';
 const ASSETS=['./','./index.html','./style.css','./engine.js','./app.js','./manifest.webmanifest','./icon.svg','./icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('calculator-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

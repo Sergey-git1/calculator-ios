@@ -11,3 +11,6 @@ html{background:#d4d3ce}
     }
   }
 }
+
+/* v0.2.3: double-height backspace in both keyboard orientations. */
+#keys .key[data-key="del"]{grid-row:span 2}

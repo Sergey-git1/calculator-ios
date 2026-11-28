@@ -1,0 +1,73 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const expr=$('expr'), result=$('result'), keys=$('keys'), menu=$('menu');
+const fresh=()=>({screens:[''],screen:0,memory:Array(10).fill(null),cell:0,history:[]});
+let state=fresh(), pos=0, end=0, undo=null, timer;
+try{const x=JSON.parse(localStorage.getItem('calc-v1'));if(x&&Array.isArray(x.screens)&&Array.isArray(x.memory)&&Array.isArray(x.history))state=x}catch{}
+const save=()=>{try{localStorage.setItem('calc-v1',JSON.stringify(state))}catch{toast('Не удалось сохранить данные')}};
+const current=()=>state.screens[state.screen]||'';
+const fmt=n=>n==null?'':new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:15}).format(n);
+const raw=n=>String(n).replace('.',',').replace(/-/g,'−');
+function value(){try{return calculate(current())}catch{return null}}
+function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.remove('show'),1700)}
+function offsets(){
+ const sel=getSelection();if(!sel||!sel.rangeCount)return;
+ const r=sel.getRangeAt(0);if(!expr.contains(r.startContainer)||!expr.contains(r.endContainer))return;
+ const a=document.createRange();a.selectNodeContents(expr);a.setEnd(r.startContainer,r.startOffset);pos=a.toString().length;
+ a.setEnd(r.endContainer,r.endOffset);end=a.toString().length;
+}
+function restore(){
+ if(document.activeElement!==expr)return;
+ const walker=document.createTreeWalker(expr,NodeFilter.SHOW_TEXT);let nodes=[],n;while(n=walker.nextNode())nodes.push(n);
+ function point(i){for(const node of nodes){if(i<=node.length)return [node,i];i-=node.length}return [expr,expr.childNodes.length]}
+ const r=document.createRange();r.setStart(...point(pos));r.setEnd(...point(end));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+}
+function display(){
+ const str=current();expr.replaceChildren();
+ for(const part of str.split(/([+−×/*%^√()\-])/).filter(Boolean)){const span=document.createElement('span');span.textContent=part;if(/^[+−×/*%^√()\-]$/.test(part))span.className='op';expr.append(span)}
+ const n=value();result.textContent=n===null?'':'='+fmt(n);
+ $('screen').textContent=state.screen+1;
+ const m=state.memory[state.cell];$('memory').textContent=m===null?'':'Память '+(state.cell+1)+': '+fmt(m);
+ const k=keys.querySelector('[data-key="cell"]');if(k)k.textContent='П'+(state.cell+1);
+ restore();save();
+}
+function update(s,p=s.length){state.screens[state.screen]=s;pos=end=p;display()}
+function insert(s){undo=null;offsets();const t=current();update(t.slice(0,pos)+s+t.slice(end),pos+s.length)}
+function remove(){undo=null;offsets();let t=current();if(pos!==end)update(t.slice(0,pos)+t.slice(end),pos);else if(pos>0)update(t.slice(0,pos-1)+t.slice(pos),pos-1)}
+function finish(){
+ const t=current(),n=value();if(n===null){if(t)toast('Проверь выражение');return}
+ if(undo&&undo.kind==='eq'&&t===undo.after){const old=undo.before;undo=null;update(old);return}
+ const after=raw(n);if(t===after)return;
+ state.history.unshift({expression:t,result:n,time:Date.now()});undo={kind:'eq',before:t,after};update(after);
+}
+function clear(){
+ if(!current()&&undo&&undo.kind==='clear'){const t=undo.before;undo=null;update(t);return}
+ if(current()){undo={kind:'clear',before:current()};update('')}
+}
+function selectScreen(n){state.screen=n;while(state.screens.length<=n)state.screens.push('');pos=end=current().length;undo=null;display()}
+function choose(title,items){$('menuTitle').textContent=title;const box=$('choices');box.replaceChildren();for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.close();action()};box.append(b)}menu.showModal()}
+function memoryMenu(){choose('Ячейки памяти',state.memory.map((n,i)=>['Память '+(i+1)+(n===null?' — пусто':': '+fmt(n))+(i===state.cell?' ✓':''),()=>{state.cell=i;display()}]))}
+function screensMenu(){choose('Рабочие экраны',state.screens.map((s,i)=>['Экран '+(i+1)+(s?' — '+s:''),()=>selectScreen(i)]).concat(state.screens.length<20?[['＋ Новый экран',()=>selectScreen(state.screens.length)]]:[]))}
+function mem(delta){const n=value();if(n===null)return;const next=Number(((state.memory[state.cell]||0)+delta*n).toPrecision(15));if(!Number.isFinite(next)){toast('Слишком большое число');return}state.memory[state.cell]=next;display()}
+async function copy(s){try{await navigator.clipboard.writeText(s);toast('Скопировано')}catch{toast('Копирование недоступно')}}
+async function paste(){let s;try{s=await navigator.clipboard.readText()}catch{s=prompt('Вставьте число или выражение:')};if(s){s=s.trim().replace(/[\s\u00a0\u202f]/g,'').replace(/÷/g,'/').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');if(/^[0-9eE,×/+\-−%^√()]+$/.test(s))insert(s);else toast('Буфер не содержит выражение')}}
+function history(){
+ $('calc').hidden=true;$('history').hidden=false;const box=$('records');box.replaceChildren();
+ for(const [i,h] of state.history.entries()){const a=document.createElement('article'),line=document.createElement('div'),l=document.createElement('button'),r=document.createElement('button'),time=document.createElement('time'),eq=document.createElement('span');line.className='line';l.textContent=h.expression;r.textContent=fmt(h.result);eq.textContent='=';l.onclick=()=>{back();update(h.expression)};r.onclick=()=>{back();insert(raw(h.result))};time.textContent=new Date(h.time).toLocaleString('ru-RU');line.append(l,eq,r);a.append(line,time);a.oncontextmenu=e=>{e.preventDefault();choose('Запись истории',[['Удалить',()=>{state.history.splice(i,1);save();history()}],['Копировать выражение',()=>copy(h.expression)],['Копировать результат',()=>copy(raw(h.result))]])};box.append(a)}
+}
+function back(){$('history').hidden=true;$('calc').hidden=false;display()}
+const icons={history:'<path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-6v6l4 2"/>',paste:'<rect x="5" y="5" width="14" height="16" rx="1"/><rect x="9" y="3" width="6" height="4" rx="1"/>',del:'<path d="M8 5h13v14H8L2 12zM11 9l6 6m0-6-6 6"/>',extra:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
+const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['√^','util','Корень и степень',()=>choose('Корень и степень',[['√( — квадратный корень',()=>insert('√(')],['^ — степень',()=>insert('^')]])],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
+const portrait=['cell','minus','plus','ms','history','paste','clear','del','root','%','paren','extra','7','8','9','/','4','5','6','×','1','2','3','−',',','0','=','+'];
+const landscape=['cell','history','7','8','9','clear','del','ms','paste','4','5','6','paren','extra','minus','%','1','2','3','−','/','plus','root',',','0','=','+','×'];
+function layout(){keys.replaceChildren();for(const id of (matchMedia('(orientation: landscape)').matches?landscape:portrait)){const [label,cls,aria,action]=defs[id]||[id,'+−×/'.includes(id)?'operator':'',id,()=>insert(id)];const b=document.createElement('button');b.className='key '+cls;b.dataset.key=id;b.setAttribute('aria-label',aria);if(icons[id])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';else b.textContent=label;b.addEventListener('pointerdown',e=>{offsets();e.preventDefault()});b.onclick=action;keys.append(b)}display()}
+expr.addEventListener('input',()=>{offsets();const t=expr.textContent.replace(/\n/g,'').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');undo=null;update(t,Math.min(pos,t.length))});
+expr.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish()}});
+document.addEventListener('selectionchange',offsets);
+expr.addEventListener('paste',e=>{e.preventDefault();insert(e.clipboardData.getData('text/plain').replace(/[\s\u00a0\u202f]/g,''))});
+$('memory').onclick=()=>{const n=state.memory[state.cell];if(n!==null)insert(raw(n))};$('memory').onpointerdown=e=>e.preventDefault();
+$('screen').onclick=screensMenu;$('result').onclick=()=>{const n=value();if(n!==null)copy(raw(n))};
+$('closeMenu').onclick=()=>menu.close();$('back').onclick=back;$('trash').onclick=()=>{if(confirm('Удалить всю историю?')){state.history=[];save();history()}};
+let start=null;$('display').addEventListener('touchstart',e=>{start=[e.changedTouches[0].clientX,e.changedTouches[0].clientY]},{passive:true});$('display').addEventListener('touchend',e=>{if(!start)return;const t=e.changedTouches[0],dx=t.clientX-start[0],dy=t.clientY-start[1];start=null;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.6){selectScreen(Math.max(0,Math.min(19,state.screen+(dx<0?1:-1))))}},{passive:true});
+matchMedia('(orientation: landscape)').addEventListener('change',layout);pos=end=current().length;layout();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('Офлайн-режим недоступен'));

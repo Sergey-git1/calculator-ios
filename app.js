@@ -60,7 +60,31 @@ const icons={history:'<path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-6v6l4 2"/>',pas
 const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['√^','util','Корень и степень',()=>choose('Корень и степень',[['√( — квадратный корень',()=>insert('√(')],['^ — степень',()=>insert('^')]])],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
 const portrait=['cell','minus','plus','ms','history','paste','clear','del','root','%','paren','7','8','9','/','4','5','6','×','1','2','3','−',',','0','=','+'];
 const landscape=['cell','history','7','8','9','clear','del','ms','paste','4','5','6','paren','minus','%','1','2','3','−','/','plus','root',',','0','=','+','×'];
-function layout(){keys.replaceChildren();for(const id of (matchMedia('(orientation: landscape)').matches?landscape:portrait)){const [label,cls,aria,action]=defs[id]||[id,'+−×/'.includes(id)?'operator':'',id,()=>insert(id)];const b=document.createElement('button');b.className='key '+cls;b.dataset.key=id;b.setAttribute('aria-label',aria);if(icons[id])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';else b.textContent=label;b.addEventListener('pointerdown',e=>{offsets();e.preventDefault()});b.onclick=action;keys.append(b)}display()}
+function bindBackspace(b){
+ const HOLD=550;
+ let press=null, holdTimer=null, lastPointer=-Infinity;
+ function stop(){clearTimeout(holdTimer);holdTimer=null;press=null}
+ function wipe(){if(current())clear()}
+ b.setAttribute('aria-label','Удалить символ; удержание — очистить выражение');
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+ b.addEventListener('pointerdown',e=>{
+   if(!e.isPrimary||e.button!==0||press)return;
+   offsets();e.preventDefault();lastPointer=performance.now();
+   const p={id:e.pointerId,x:e.clientX,y:e.clientY,start:lastPointer,fired:false};press=p;
+   try{b.setPointerCapture(e.pointerId)}catch{}
+   holdTimer=setTimeout(()=>{if(press===p&&b.isConnected){p.fired=true;wipe()}},HOLD);
+ });
+ b.addEventListener('pointermove',e=>{if(press&&e.pointerId===press.id&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>14){lastPointer=performance.now();stop()}});
+ b.addEventListener('pointerup',e=>{
+   if(!press||e.pointerId!==press.id)return;
+   const p=press;lastPointer=performance.now();stop();e.preventDefault();
+   if(p.fired)return;
+   if(lastPointer-p.start>=HOLD)wipe();else remove();
+ });
+ for(const type of ['pointercancel','lostpointercapture'])b.addEventListener(type,e=>{if(press&&e.pointerId===press.id){lastPointer=performance.now();stop()}});
+ b.addEventListener('click',e=>{e.preventDefault();if(e.detail===0&&performance.now()-lastPointer>750)remove()});
+}
+function layout(){keys.replaceChildren();for(const id of (matchMedia('(orientation: landscape)').matches?landscape:portrait)){const [label,cls,aria,action]=defs[id]||[id,'+−×/'.includes(id)?'operator':'',id,()=>insert(id)];const b=document.createElement('button');b.className='key '+cls;b.dataset.key=id;b.setAttribute('aria-label',aria);if(icons[id])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';else b.textContent=label;if(id==='del')bindBackspace(b);else{b.addEventListener('pointerdown',e=>{offsets();e.preventDefault()});b.onclick=action}keys.append(b)}display()}
 expr.addEventListener('input',()=>{offsets();const t=expr.textContent.replace(/\n/g,'').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');undo=null;update(t,Math.min(pos,t.length))});
 expr.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish()}});
 document.addEventListener('selectionchange',offsets);

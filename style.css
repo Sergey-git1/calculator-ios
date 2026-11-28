@@ -14,3 +14,6 @@ html{background:#d4d3ce}
 
 /* v0.2.3: double-height backspace in both keyboard orientations. */
 #keys .key[data-key="del"]{grid-row:span 2}
+
+/* Backspace: avoid touch gestures and native long-press callout. */
+#keys .key[data-key="del"]{touch-action:none;-webkit-touch-callout:none}

@@ -17,3 +17,21 @@ html{background:#d4d3ce}
 
 /* Backspace: avoid touch gestures and native long-press callout. */
 #keys .key[data-key="del"]{touch-action:none;-webkit-touch-callout:none}
+
+/* v0.2.5 coupon calculator */
+#keys .key[data-key="coupon"]{font-size:clamp(20px,5.6vw,34px)}
+#couponDialog{width:min(94vw,540px);max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;padding:10px;background:#fff;color:#555}
+#couponDialog header{padding:5px 0 10px;font-size:22px}
+.couponFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.couponFields label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;min-width:0}
+.couponFields input,.couponFields select{font:inherit;font-size:16px;min-width:0;width:100%;height:43px;padding:6px;border:1px solid #a8a8a0;border-radius:6px;background:#f8f8f5;color:#554b36}
+.couponTaxLabel{grid-column:1/-1}
+#couponError{color:#a2453c;font-size:14px}
+#couponError:empty{display:none}
+.couponResults{width:100%;margin-top:14px;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;table-layout:fixed}
+.couponResults th,.couponResults td{padding:9px 3px;text-align:right;overflow-wrap:anywhere;border-bottom:1px solid #deded9}
+.couponResults th:first-child{text-align:left;width:28%}
+.couponResults td:last-child{color:#28703e;font-weight:700}
+.couponTotal{font-size:15px;margin:12px 0 6px}
+.couponNote{font-size:12px;line-height:1.35;color:#777;margin:4px 0}
+@media(orientation:landscape){#keys .key[data-key="coupon"]{font-size:clamp(16px,5vh,30px)}}

@@ -57,9 +57,33 @@ function history(){
 }
 function back(){$('history').hidden=true;$('calc').hidden=false;display()}
 const icons={history:'<path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-6v6l4 2"/>',paste:'<rect x="5" y="5" width="14" height="16" rx="1"/><rect x="9" y="3" width="6" height="4" rx="1"/>',del:'<path d="M8 5h13v14H8L2 12zM11 9l6 6m0-6-6 6"/>',extra:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
-const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['√^','util','Корень и степень',()=>choose('Корень и степень',[['√( — квадратный корень',()=>insert('√(')],['^ — степень',()=>insert('^')]])],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
-const portrait=['cell','minus','plus','ms','history','paste','clear','del','root','%','paren','7','8','9','/','4','5','6','×','1','2','3','−',',','0','=','+'];
-const landscape=['cell','history','7','8','9','clear','del','ms','paste','4','5','6','paren','minus','%','1','2','3','−','/','plus','root',',','0','=','+','×'];
+const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],coupon:['КУП','util','Купонный калькулятор',couponDialog],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['√^','util','Корень и степень',()=>choose('Корень и степень',[['√( — квадратный корень',()=>insert('√(')],['^ — степень',()=>insert('^')]])],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Вставить из буфера',paste],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
+const portrait=['cell','minus','plus','ms','history','coupon','clear','del','root','%','paren','7','8','9','/','4','5','6','×','1','2','3','−',',','0','=','+'];
+const landscape=['cell','history','7','8','9','clear','del','ms','coupon','4','5','6','paren','minus','%','1','2','3','−','/','plus','root',',','0','=','+','×'];
+function couponAmounts(nominal,rate,qty,freq,tax){
+ if(![nominal,rate,qty,freq,tax].every(Number.isFinite)||nominal<=0||rate<0||!Number.isSafeInteger(qty)||qty<1||![1,2,4,12].includes(freq)||![0,13,15,18].includes(tax))return null;
+ const gross=nominal*rate/100*qty, net=gross*(1-tax/100);
+ if(!Number.isFinite(gross)||!Number.isFinite(net))return null;
+ return {gross:[gross/freq,gross/12,gross],net:[net/freq,net/12,net],tax:gross-net};
+}
+function couponDialog(){
+ const d=$('couponDialog');const names=['couponNom','couponRate','couponQty','couponFreq','couponTax'];
+ const defaults=['1000','18','100','12','13'];
+ let saved;try{saved=JSON.parse(localStorage.getItem('calc-coupon-v1'))}catch{}
+ names.forEach((id,i)=>{$(id).value=Array.isArray(saved)&&typeof saved[i]==='string'?saved[i]:defaults[i];if(!$(id).value)$(id).value=defaults[i]});
+ const parse=s=>{s=s.trim().replace(',','.');return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN};
+ const money=n=>new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' ₽';
+ function render(){
+  const v=names.map(id=>$(id).value);try{localStorage.setItem('calc-coupon-v1',JSON.stringify(v))}catch{}
+  const r=couponAmounts(...v.map(parse));
+  for(let i=0;i<3;i++){ $('couponGross'+i).textContent=r?money(r.gross[i]):'—';$('couponNet'+i).textContent=r?money(r.net[i]):'—' }
+  $('couponTaxTotal').textContent=r?money(r.tax):'—';
+  $('couponError').textContent=r?'':'Проверьте значения полей.';
+ }
+ names.forEach(id=>$(id).oninput=render);
+ $('couponClose').onclick=()=>d.close();
+ render();d.showModal();
+}
 function bindBackspace(b){
  const HOLD=550;
  let press=null, holdTimer=null, lastPointer=-Infinity;

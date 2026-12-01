@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='0.2.10';
+const APP_VERSION='0.2.11';
 const $=id=>document.getElementById(id);
 const expr=$('expr'), result=$('result'), keys=$('keys'), menu=$('menu');
 
@@ -31,6 +31,9 @@ function scheduleSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(
 function flushSave(){if(dirty)save()}
 window.addEventListener('pagehide',flushSave);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
+const ungroup=s=>s.replace(/[ \u00a0\u202f]/g,'');
+const grouped=s=>s.replace(/[0-9]+(?:[,.][0-9]*)?(?:[eE][+−-]?[0-9]*)?/g,n=>n.replace(/^\d+/,d=>d.replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')));
+function visualOffset(s,p){let i=0,n=0;while(i<s.length&&n<p){if(!/[ \u00a0\u202f]/.test(s[i]))n++;i++}return i}
 const current=()=>state.screens[state.screen]||'';
 const numberFormat=new Intl.NumberFormat('ru-RU',{maximumSignificantDigits:15});
 const fmt=n=>n==null?'':numberFormat.format(n);
@@ -40,18 +43,18 @@ function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clea
 function offsets(){
  const sel=getSelection();if(!sel||!sel.rangeCount)return;
  const r=sel.getRangeAt(0);if(!expr.contains(r.startContainer)||!expr.contains(r.endContainer))return;
- const a=document.createRange();a.selectNodeContents(expr);a.setEnd(r.startContainer,r.startOffset);pos=a.toString().length;
- a.setEnd(r.endContainer,r.endOffset);end=a.toString().length;
+ const a=document.createRange();a.selectNodeContents(expr);a.setEnd(r.startContainer,r.startOffset);pos=ungroup(a.toString()).length;
+ a.setEnd(r.endContainer,r.endOffset);end=ungroup(a.toString()).length;
 }
 function restore(){
  if(document.activeElement!==expr)return;
  const walker=document.createTreeWalker(expr,NodeFilter.SHOW_TEXT);let nodes=[],n;while(n=walker.nextNode())nodes.push(n);
  function point(i){for(const node of nodes){if(i<=node.length)return [node,i];i-=node.length}return [expr,expr.childNodes.length]}
- const r=document.createRange();r.setStart(...point(pos));r.setEnd(...point(end));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+ const r=document.createRange();r.setStart(...point(visualOffset(expr.textContent,pos)));r.setEnd(...point(visualOffset(expr.textContent,end)));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
 }
 let renderedExpression=null;
 function display(defer=false){
- const str=current();const redraw=renderedExpression!==str||expr.textContent!==str;if(redraw){expr.replaceChildren();
+ const str=grouped(current());const redraw=renderedExpression!==str||expr.textContent!==str;if(redraw){expr.replaceChildren();
  for(const part of str.split(/([+−×/*%^√()\-])/).filter(Boolean)){const span=document.createElement('span');span.textContent=part;if(/^[+−×/*%^√()\-]$/.test(part))span.className='op';expr.append(span)}
  renderedExpression=str;}
  const n=value();result.textContent=n===null?'':'='+fmt(n);
@@ -81,7 +84,7 @@ async function copy(s){try{await navigator.clipboard.writeText(s);toast('Ско�
 async function paste(){let s;try{s=await navigator.clipboard.readText()}catch{s=prompt('Вставьте число или выражение:')};if(s){s=s.trim().replace(/[\s\u00a0\u202f]/g,'').replace(/÷/g,'/').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');if(/^[0-9eE,×/+\-−%^√()]+$/.test(s))insert(s);else toast('Буфер не содержит выражение')}}
 function history(){
  $('calc').hidden=true;$('history').hidden=false;const box=$('records');box.replaceChildren();
- for(const [i,h] of state.history.entries()){const a=document.createElement('article'),line=document.createElement('div'),l=document.createElement('button'),r=document.createElement('button'),time=document.createElement('time'),eq=document.createElement('span');line.className='line';l.textContent=h.expression;r.textContent=fmt(h.result);eq.textContent='=';l.onclick=()=>{back();update(h.expression)};r.onclick=()=>{back();insert(raw(h.result))};time.textContent=new Date(h.time).toLocaleString('ru-RU');line.append(l,eq,r);a.append(line,time);a.oncontextmenu=e=>{e.preventDefault();choose('Запись истории',[['Удалить',()=>{state.history.splice(i,1);save();history()}],['Копировать выражение',()=>copy(h.expression)],['Копировать результат',()=>copy(raw(h.result))]])};box.append(a)}
+ for(const [i,h] of state.history.entries()){const a=document.createElement('article'),line=document.createElement('div'),l=document.createElement('button'),r=document.createElement('button'),time=document.createElement('time'),eq=document.createElement('span');line.className='line';l.textContent=grouped(h.expression);r.textContent=fmt(h.result);eq.textContent='=';l.onclick=()=>{back();update(h.expression)};r.onclick=()=>{back();insert(raw(h.result))};time.textContent=new Date(h.time).toLocaleString('ru-RU');line.append(l,eq,r);a.append(line,time);a.oncontextmenu=e=>{e.preventDefault();choose('Запись истории',[['Удалить',()=>{state.history.splice(i,1);save();history()}],['Копировать выражение',()=>copy(h.expression)],['Копировать результат',()=>copy(raw(h.result))]])};box.append(a)}
 }
 function back(){$('history').hidden=true;$('calc').hidden=false;display()}
 const icons={root:'<path d="M9 5l-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2"/>',history:'<path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-6v6l4 2"/>',paste:'<rect x="5" y="5" width="14" height="16" rx="1"/><rect x="9" y="3" width="6" height="4" rx="1"/>',del:'<path d="M8 5h13v14H8L2 12zM11 9l6 6m0-6-6 6"/>',extra:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
@@ -159,7 +162,7 @@ function bindBackspace(b){
  b.addEventListener('click',e=>{e.preventDefault();if(e.detail===0&&performance.now()-lastPointer>750)remove()});
 }
 function layout(){keys.replaceChildren();for(const id of (matchMedia('(orientation: landscape)').matches?landscape:portrait)){const [label,cls,aria,action]=defs[id]||[id,'+−×/'.includes(id)?'operator':'',id,()=>insert(id)];const b=document.createElement('button');b.className='key '+cls;b.dataset.key=id;b.setAttribute('aria-label',aria);if(icons[id])b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';else b.textContent=label;if(id==='del')bindBackspace(b);else{b.addEventListener('pointerdown',e=>{offsets();e.preventDefault()});b.onclick=action}keys.append(b)}display()}
-expr.addEventListener('input',()=>{offsets();const t=expr.textContent.replace(/\n/g,'').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');undo=null;update(t,Math.min(pos,t.length),true)});
+expr.addEventListener('input',()=>{offsets();const t=ungroup(expr.textContent).replace(/\n/g,'').replace(/\*/g,'×').replace(/-/g,'−').replace(/\./g,',');undo=null;update(t,Math.min(pos,t.length),true)});
 expr.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish()}});
 document.addEventListener('selectionchange',offsets);
 expr.addEventListener('paste',e=>{e.preventDefault();insert(e.clipboardData.getData('text/plain').replace(/[\s\u00a0\u202f]/g,''))});

@@ -1,10 +1,12 @@
 'use strict';
-const APP_VERSION='0.2.6';
+const APP_VERSION='0.2.7';
 const $=id=>document.getElementById(id);
 const expr=$('expr'), result=$('result'), keys=$('keys'), menu=$('menu');
 const fresh=()=>({screens:[''],screen:0,memory:Array(10).fill(null),cell:0,history:[]});
 let state=fresh(), pos=0, end=0, undo=null, timer;
 try{const x=JSON.parse(localStorage.getItem('calc-v1'));if(x&&Array.isArray(x.screens)&&Array.isArray(x.memory)&&Array.isArray(x.history))state=x}catch{}
+const undoStack=[];
+function undoEdit(){if(!undoStack.length)return;undo=null;const old=undoStack.pop();applyEdit(old)}
 let saveTimer=null,dirty=false;
 function save(){clearTimeout(saveTimer);saveTimer=null;try{localStorage.setItem('calc-v1',JSON.stringify(state));dirty=false}catch{dirty=true;toast('Не удалось сохранить данные')}}
 function scheduleSave(){dirty=true;clearTimeout(saveTimer);saveTimer=setTimeout(save,180)}
@@ -40,7 +42,8 @@ function display(defer=false){
  const k=keys.querySelector('[data-key="cell"]');if(k)k.textContent='П'+(state.cell+1);
  if(redraw)restore();if(defer)scheduleSave();else save();
 }
-function update(s,p=s.length,defer=false){state.screens[state.screen]=s;pos=end=p;display(defer)}
+function update(s,p=s.length,defer=false){if(s!==current()){if(undoStack.length>=100)undoStack.shift();undoStack.push(current())}applyEdit(s,p,defer)}
+function applyEdit(s,p=s.length,defer=false){state.screens[state.screen]=s;pos=end=p;display(defer)}
 function insert(s){undo=null;offsets();const t=current();update(t.slice(0,pos)+s+t.slice(end),pos+s.length,true)}
 function remove(){undo=null;offsets();let t=current();if(pos!==end)update(t.slice(0,pos)+t.slice(end),pos,true);else if(pos>0)update(t.slice(0,pos-1)+t.slice(pos),pos-1,true)}
 function finish(){
@@ -49,11 +52,8 @@ function finish(){
  const after=raw(n);if(t===after)return;
  state.history.unshift({expression:t,result:n,time:Date.now()});undo={kind:'eq',before:t,after};update(after);
 }
-function clear(){
- if(!current()&&undo&&undo.kind==='clear'){const t=undo.before;undo=null;update(t);return}
- if(current()){undo={kind:'clear',before:current()};update('')}
-}
-function selectScreen(n){state.screen=n;while(state.screens.length<=n)state.screens.push('');pos=end=current().length;undo=null;display()}
+function clear(){if(current()){undo=null;update('')}}
+function selectScreen(n){if(n!==state.screen)undoStack.length=0;state.screen=n;while(state.screens.length<=n)state.screens.push('');pos=end=current().length;undo=null;display()}
 function choose(title,items){$('menuTitle').textContent=title;const box=$('choices');box.replaceChildren();for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.close();action()};box.append(b)}menu.showModal()}
 function memoryMenu(){choose('Ячейки памяти',state.memory.map((n,i)=>['Память '+(i+1)+(n===null?' — пусто':': '+fmt(n))+(i===state.cell?' ✓':''),()=>{state.cell=i;display()}]))}
 function screensMenu(){choose('Рабочие экраны',state.screens.map((s,i)=>['Экран '+(i+1)+(s?' — '+s:''),()=>selectScreen(i)]).concat(state.screens.length<20?[['＋ Новый экран',()=>selectScreen(state.screens.length)]]:[],[['Дополнительно',()=>defs.extra[3]()]]))}
@@ -66,7 +66,7 @@ function history(){
 }
 function back(){$('history').hidden=true;$('calc').hidden=false;display()}
 const icons={history:'<path d="M3 12a9 9 0 1 1 2.6 6.4M3 7v5h5m4-6v6l4 2"/>',paste:'<rect x="5" y="5" width="14" height="16" rx="1"/><rect x="9" y="3" width="6" height="4" rx="1"/>',del:'<path d="M8 5h13v14H8L2 12zM11 9l6 6m0-6-6 6"/>',extra:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'};
-const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],coupon:['КУП','util','Купонный калькулятор',couponDialog],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['√^','util','Корень и степень',()=>choose('Корень и степень',[['√( — квадратный корень',()=>insert('√(')],['^ — степень',()=>insert('^')]])],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Вставить из буфера',paste],['Версия '+APP_VERSION+' / обновление',appInfo],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
+const defs={cell:['П1','mem','Выбрать ячейку памяти',memoryMenu],ms:['ПС','mem','Очистить память',()=>{state.memory[state.cell]=null;display()}],minus:['П−','mem','Вычесть из памяти',()=>mem(-1)],plus:['П+','mem','Прибавить к памяти',()=>mem(1)],history:['','util','История',history],paste:['','util','Вставить',paste],coupon:['КУП','util','Купонный калькулятор',couponDialog],clear:['C','clear','Очистить',clear],del:['','clear','Удалить символ',remove],root:['↶','util','Отменить действие',undoEdit],'%':['%','util','Процент',()=>insert('%')],paren:['( )','util','Скобки',()=>{offsets();const s=current().slice(0,pos);let b=0;for(const c of s){if(c==='(')b++;if(c===')')b--}insert(b>0&&/[\d)%]$/.test(s)?')':'(')}],extra:['','extra','Дополнительно',()=>choose('Дополнительно',[['Рабочие экраны',screensMenu],['Копировать выражение',()=>copy(current())],['Вставить из буфера',paste],['Версия '+APP_VERSION+' / обновление',appInfo],['Очистить все экраны',()=>{if(confirm('Очистить все выражения?')){undoStack.length=0;undo=null;state.screens=state.screens.map(()=>'');update('')}}],['Экспорт данных',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='calculator-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}],['Импорт данных',()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const x=JSON.parse(await f.files[0].text());if(!Array.isArray(x.screens)||!x.screens.length||!x.screens.every(s=>typeof s==='string')||!Array.isArray(x.memory)||x.memory.length!==10||!x.memory.every(n=>n===null||Number.isFinite(n))||!Array.isArray(x.history)||!x.history.every(h=>typeof h.expression==='string'&&Number.isFinite(h.result)&&Number.isFinite(h.time))||!Number.isInteger(x.screen)||x.screen<0||x.screen>=x.screens.length||!Number.isInteger(x.cell)||x.cell<0||x.cell>=10)throw Error();if(confirm('Заменить текущие данные?')){undoStack.length=0;undo=null;state=x;pos=end=current().length;display()}}catch{toast('Ошибка файла')}};f.click()}]])],'=':['=','','Равно',finish]};
 const portrait=['cell','minus','plus','ms','history','coupon','clear','del','root','%','paren','7','8','9','/','4','5','6','×','1','2','3','−',',','0','=','+'];
 const landscape=['cell','history','7','8','9','clear','del','ms','coupon','4','5','6','paren','minus','%','1','2','3','−','/','plus','root',',','0','=','+','×'];
 function couponAmounts(nominal,rate,qty,freq,tax){

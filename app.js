@@ -1,7 +1,25 @@
 'use strict';
-const APP_VERSION='0.2.9';
+const APP_VERSION='0.2.10';
 const $=id=>document.getElementById(id);
 const expr=$('expr'), result=$('result'), keys=$('keys'), menu=$('menu');
+
+// Same deterministic mineral texture as Android 0.1.18, mirrored at tile edges.
+function applyStoneBackground(){
+ const n=384,canvas=document.createElement('canvas');canvas.width=canvas.height=n*2;
+ const ctx=canvas.getContext('2d');if(!ctx)return;
+ const tile=document.createElement('canvas');tile.width=tile.height=n;
+ const t=tile.getContext('2d');if(!t)return;
+ const im=t.createImageData(n,n);
+ function grain(x,y,seed){let v=(Math.imul(x,374761393)+Math.imul(y,668265263)+Math.imul(seed,1274126177))|0;v=Math.imul(v^(v>>>13),1274126177);v^=v>>>16;return (v&65535)/32767.5-1}
+ function noise(x,y,seed){const ix=Math.floor(x),iy=Math.floor(y);let u=x-ix,v=y-iy;u=u*u*(3-2*u);v=v*v*(3-2*v);const a=grain(ix,iy,seed),b=grain(ix+1,iy,seed),c=grain(ix,iy+1,seed),d=grain(ix+1,iy+1,seed);return (a+(b-a)*u)*(1-v)+(c+(d-c)*u)*v}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){const warp=2.1*noise(x/11,y/19,3),m=3*noise((x+warp)/7,y/21,5)+1.8*noise((x+warp)/4.2,y/12,7)+.65*noise(x/17,y/26,11)+.25*grain(x,y,13);const v=Math.max(172,Math.min(222,Math.round(198+1.87*m))),i=(y*n+x)*4;im.data[i]=im.data[i+1]=im.data[i+2]=v;im.data[i+3]=255}
+ t.putImageData(im,0,0);
+ for(let y=0;y<2;y++)for(let x=0;x<2;x++){ctx.save();ctx.translate(x?2*n:0,y?2*n:0);ctx.scale(x?-1:1,y?-1:1);ctx.drawImage(tile,0,0);ctx.restore()}
+ $('calc').style.backgroundImage='url("'+canvas.toDataURL('image/png')+'")';
+ $('calc').style.backgroundSize=(2*n/(window.devicePixelRatio||1))+'px';
+}
+try{applyStoneBackground()}catch{}
+
 const fresh=()=>({screens:[''],screen:0,memory:Array(10).fill(null),cell:0,history:[]});
 let state=fresh(), pos=0, end=0, undo=null, timer;
 try{const x=JSON.parse(localStorage.getItem('calc-v1'));if(x&&Array.isArray(x.screens)&&Array.isArray(x.memory)&&Array.isArray(x.history))state=x}catch{}

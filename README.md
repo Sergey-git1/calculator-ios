@@ -1,3 +1,3 @@
 # Calculator iOS
 
-Автономный PWA-калькулятор с редактируемыми выражениями, памятью, историей и адаптивной клавиатурой.
+An offline-capable PWA calculator with editable expressions, memory, history, and an adaptive keypad.
